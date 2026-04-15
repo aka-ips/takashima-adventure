@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>コードブロック探検隊！高島アドベンチャー</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d1117;
+      color: #c9d1d9;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    h1 {
+      color: #58a6ff;
+      font-size: 1.4em;
+      margin: 20px 0 8px;
+      text-align: center;
+    }
+    .subtitle {
+      color: #8b949e;
+      font-size: 0.85em;
+      margin-bottom: 20px;
+      text-align: center;
+    }
+    #game-container {
+      width: 100%;
+      max-width: 700px;
+      background: #161b22;
+      border: 1px solid #30363d;
+      border-radius: 10px;
+      padding: 20px;
+    }
+    #log {
+      height: 380px;
+      overflow-y: auto;
+      margin-bottom: 16px;
+      padding: 12px;
+      background: #0d1117;
+      border: 1px solid #21262d;
+      border-radius: 6px;
+      font-size: 0.9em;
+      line-height: 1.7;
+    }
+    .log-location { color: #58a6ff; font-weight: bold; }
+    .log-desc { color: #c9d1d9; }
+    .log-event { color: #f0c040; }
+    .log-item { color: #3fb950; }
+    .log-exits { color: #8b949e; }
+    .log-pickup { color: #79c0ff; }
+    .log-error { color: #f85149; }
+    .log-clear { color: #3fb950; font-weight: bold; font-size: 1.1em; }
+    .log-separator { color: #30363d; }
+    #inventory {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: #21262d;
+      border-radius: 6px;
+      font-size: 0.85em;
+    }
+    #inventory span { color: #3fb950; }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button {
+      background: #21262d;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 8px 16px;
+      cursor: pointer;
+      font-family: 'Courier New', monospace;
+      font-size: 0.85em;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    button:hover { background: #30363d; border-color: #58a6ff; color: #58a6ff; }
+    button.pickup-btn { border-color: #3fb950; color: #3fb950; }
+    button.pickup-btn:hover { background: #1a3a20; }
+    #input-row {
+      display: flex;
+      gap: 8px;
+    }
+    #cmd-input {
+      flex: 1;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #c9d1d9;
+      padding: 8px 12px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9em;
+    }
+    #cmd-input:focus { outline: none; border-color: #58a6ff; }
+    #send-btn {
+      background: #1f6feb;
+      border-color: #1f6feb;
+      color: #fff;
+      font-weight: bold;
+    }
+    #send-btn:hover { background: #388bfd; }
+    #restart-btn {
+      display: none;
+      margin: 12px auto 0;
+      background: #b62324;
+      border-color: #b62324;
+      color: #fff;
+    }
+    #restart-btn:hover { background: #f85149; }
+    footer {
+      margin-top: 18px;
+      color: #484f58;
+      font-size: 0.75em;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>🗺️ コードブロック探検隊！</h1>
+  <p class="subtitle">高島アドベンチャー — 散らばったコードブロックを集めよ！</p>
+  <div id="game-container">
+    <div id="inventory">🎒 インベントリ: <span id="inv-list">空っぽ</span></div>
+    <div id="log"></div>
+    <div class="btn-row" id="exit-btns"></div>
+    <div class="btn-row" id="pickup-btns"></div>
+    <div id="input-row">
+      <input id="cmd-input" type="text" placeholder="コマンドを入力（例: 移動 東）" />
+      <button id="send-btn" onclick="sendCommand()">送る</button>
+    </div>
+    <button id="restart-btn" onclick="restartGame()">🔄 もう一度プレイ</button>
+  </div>
+  <footer>Made with ❤️ by ケン &amp; レクス 🦁 | 高島アドベンチャー v1.0</footer>
+
+<script>
+const locations = {
+  "高島港": {
+    description: "高島に到着しました。波の音が心地よく、遠くに朽ちた建物が見えます。どこへ向かいますか？",
+    exits: { "東": "炭鉱跡", "北": "集落跡" },
+    items: [],
+    event: null
+  },
+  "炭鉱跡": {
+    description: "かつて栄えた炭鉱の跡地です。崩れかけた坑道が不気味な雰囲気を醸し出しています。",
+    exits: { "西": "高島港", "北": "神社" },
+    items: ["if文ブロック"],
+    event: "古いトロッコの横に、光るコードブロックが落ちています。"
+  },
+  "集落跡": {
+    description: "廃墟となった集落です。錆びた看板や朽ちた家屋が当時の暮らしを物語っています。",
+    exits: { "南": "高島港", "東": "学校跡" },
+    items: ["forループブロック"],
+    event: "草むらの中に、繰り返しを意味するコードブロックが見えます。"
+  },
+  "学校跡": {
+    description: "廃校となった小学校です。黒板にはまだ文字が残っており、懐かしい雰囲気が漂います。",
+    exits: { "西": "集落跡", "北": "中央サーバー室" },
+    items: ["関数定義ブロック"],
+    event: "理科室の机の下に、処理をまとめるコードブロックが隠されています。"
+  },
+  "神社": {
+    description: "島の高台にある小さな神社です。風に揺れる鈴の音が聞こえます。奥には怪しい建物があります。",
+    exits: { "南": "炭鉱跡", "東": "中央サーバー室" },
+    items: ["クラス定義ブロック"],
+    event: "狛犬の足元に、設計図のようなコードブロックが置かれています。"
+  },
+  "中央サーバー室": {
+    description: "島の中心にある、錆びた金属製の建物です。中からは微かに機械音が聞こえます。全てのコードブロックを集めれば、何かが起こりそうです。",
+    exits: { "南": "学校跡", "西": "神社" },
+    items: [],
+    event: null
+  }
+};
+
+const requiredBlocks = ["if文ブロック", "forループブロック", "関数定義ブロック", "クラス定義ブロック"];
+let playerInventory = [];
+let currentLocation = "高島港";
+let gameOver = false;
+let pickedUp = {};
+
+function log(text, cls) {
+  const div = document.createElement('div');
+  div.className = cls || '';
+  div.innerHTML = text;
+  document.getElementById('log').appendChild(div);
+  document.getElementById('log').scrollTop = 9999;
+}
+
+function updateInventory() {
+  const el = document.getElementById('inv-list');
+  el.textContent = playerInventory.length ? playerInventory.join(' ／ ') : '空っぽ';
+}
+
+function displayLocation() {
+  const loc = locations[currentLocation];
+  log('─────────────────────────', 'log-separator');
+  log(`📍 ${currentLocation}`, 'log-location');
+  log(loc.description, 'log-desc');
+  if (loc.event) log(`💡 ${loc.event}`, 'log-event');
+
+  const available = loc.items.filter(i => !pickedUp[i]);
+  if (available.length) log(`✨ 見つけたもの: ${available.join(', ')}`, 'log-item');
+
+  const exitNames = Object.entries(loc.exits).map(([d, t]) => `${d}（${t}）`).join(' ／ ');
+  log(`🧭 行ける方向: ${exitNames}`, 'log-exits');
+
+  // ボタン更新
+  const exitRow = document.getElementById('exit-btns');
+  exitRow.innerHTML = '';
+  for (const [dir, target] of Object.entries(loc.exits)) {
+    const btn = document.createElement('button');
+    btn.textContent = `→ ${dir}（${target}）`;
+    btn.onclick = () => move(dir);
+    exitRow.appendChild(btn);
+  }
+
+  const pickRow = document.getElementById('pickup-btns');
+  pickRow.innerHTML = '';
+  for (const item of available) {
+    const btn = document.createElement('button');
+    btn.textContent = `🟢 ${item}を拾う`;
+    btn.className = 'pickup-btn';
+    btn.onclick = () => pickupItem(item);
+    pickRow.appendChild(btn);
+  }
+
+  // クリア判定
+  if (currentLocation === '中央サーバー室' && requiredBlocks.every(b => playerInventory.includes(b))) {
+    setTimeout(showClear, 300);
+  }
+}
+
+function move(direction) {
+  if (gameOver) return;
+  const loc = locations[currentLocation];
+  if (loc.exits[direction]) {
+    currentLocation = loc.exits[direction];
+    displayLocation();
+  } else {
+    log(`❌ その方向には行けません。`, 'log-error');
+  }
+}
+
+function pickupItem(item) {
+  if (gameOver) return;
+  if (!pickedUp[item]) {
+    pickedUp[item] = true;
+    playerInventory.push(item);
+    updateInventory();
+    log(`📦 「${item}」を手に入れました！`, 'log-pickup');
+    displayLocation();
+  }
+}
+
+function showClear() {
+  gameOver = true;
+  document.getElementById('exit-btns').innerHTML = '';
+  document.getElementById('pickup-btns').innerHTML = '';
+  log('─────────────────────────', 'log-separator');
+  log('🎉🎉 ゲームクリア！おめでとうございます！ 🎉🎉', 'log-clear');
+  log('全てのコードブロックを集め、中央サーバーを起動しました！', 'log-clear');
+  log('if文・forループ・関数・クラス… これがプログラミングの基礎です！', 'log-pickup');
+  log('あなたは立派なコードブロック探検隊員です！🦁', 'log-pickup');
+  document.getElementById('restart-btn').style.display = 'block';
+  document.getElementById('cmd-input').disabled = true;
+  document.getElementById('send-btn').disabled = true;
+}
+
+function sendCommand() {
+  if (gameOver) return;
+  const input = document.getElementById('cmd-input');
+  const cmd = input.value.trim();
+  input.value = '';
+  if (!cmd) return;
+  log(`> ${cmd}`, 'log-exits');
+  const parts = cmd.split(/\s+/);
+  const action = parts[0];
+  if (action === '移動' && parts[1]) {
+    move(parts[1]);
+  } else if ((action === '拾う' || action === 'take') && parts[1]) {
+    const item = parts.slice(1).join('');
+    const loc = locations[currentLocation];
+    const available = loc.items.filter(i => !pickedUp[i]);
+    const found = available.find(i => i.includes(item));
+    if (found) pickupItem(found);
+    else log('❌ そのアイテムはここにありません。', 'log-error');
+  } else if (action === 'インベントリ' || action === '持ち物') {
+    log(`🎒 ${playerInventory.length ? playerInventory.join(', ') : '何も持っていません'}`, 'log-pickup');
+  } else if (action === 'ヘルプ' || action === 'help') {
+    log('📖 コマンド: 移動 [方向] ／ 拾う [アイテム名] ／ インベントリ ／ ヘルプ', 'log-exits');
+  } else {
+    log('❓ わかりません。「ヘルプ」でコマンド一覧を確認できます。', 'log-error');
+  }
+}
+
+function restartGame() {
+  playerInventory = [];
+  currentLocation = '高島港';
+  gameOver = false;
+  pickedUp = {};
+  document.getElementById('log').innerHTML = '';
+  document.getElementById('restart-btn').style.display = 'none';
+  document.getElementById('cmd-input').disabled = false;
+  document.getElementById('send-btn').disabled = false;
+  updateInventory();
+  log('🎮 新しいゲームを始めます！', 'log-pickup');
+  displayLocation();
+}
+
+document.getElementById('cmd-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') sendCommand();
+});
+
+// 起動
+log('🎮 コードブロック探検隊！高島アドベンチャーへようこそ！', 'log-pickup');
+log('高島に散らばった4つのコードブロックを集めて中央サーバー室へ！', 'log-desc');
+displayLocation();
+</script>
+</body>
+</html>
